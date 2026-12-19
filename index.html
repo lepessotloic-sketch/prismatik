@@ -466,6 +466,18 @@ document.querySelectorAll('.qa button').forEach(b => b.addEventListener('click',
   const qa = b.parentElement, ouvert = qa.classList.toggle('ouvert'); b.setAttribute('aria-expanded', ouvert);
 }));
 // Formulaire → webhook n8n (le même que impact-nva.fr)
+/* ---------- Piege temporel ----------
+   L'heure a laquelle le formulaire s'est affiche. Un robot remplit et envoie
+   en moins d'une seconde ; un vrai visiteur met plusieurs secondes rien qu'a
+   lire les libelles. En dessous du seuil on affiche le merci habituel et on
+   n'envoie RIEN, exactement comme pour le champ piege : le robot ne sait pas
+   qu'il a ete vu, donc il ne reessaie pas autrement.
+   Pose le 19/12/2026, apres les trois autres sites. Prismatik avait ete
+   oublie, alors que son formulaire poste sur le MEME webhook que
+   impact-nva.fr : le pilote 23. */
+const SEUIL_MS = 3000;
+const posePage = Date.now();
+
 document.getElementById('formContact').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, btn = f.querySelector('button[type=submit]'), err = document.getElementById('formErreur');
@@ -474,7 +486,10 @@ document.getElementById('formContact').addEventListener('submit', async e => {
   if (!v('nom') || !v('tel') || !v('email')) { err.textContent = 'Indiquez votre nom, votre téléphone et votre email pour qu’on puisse vous rappeler.'; return; }
   const ok = document.getElementById('formOk');
   const prenom = v('nom').split(' ').slice(-1)[0];
-  if (v('societe') !== '') { f.style.display = 'none'; ok.textContent = 'Merci ! Votre demande est bien reçue.'; ok.classList.add('vu'); return; }
+  /* Les deux pieges, traites exactement pareil : champ piege rempli, ou envoi
+     plus rapide qu'un humain = robot. On affiche le merci habituel et on
+     n'envoie rien, sans le prevenir. */
+  if (v('societe') !== '' || (Date.now() - posePage) < SEUIL_MS) { f.style.display = 'none'; ok.textContent = 'Merci ! Votre demande est bien reçue.'; ok.classList.add('vu'); return; }
   /* Le lien vers le logo part dans le message, comme sur impact-nva.fr : beaucoup
      d'artisans n'ont pas leur logo sous la main mais savent coller l'adresse de leur
      page Facebook. Retour a la ligne ecrit String.fromCharCode(10) : aucune barre
@@ -482,7 +497,7 @@ document.getElementById('formContact').addEventListener('submit', async e => {
   const nl = String.fromCharCode(10);
   const vFacultatif = id => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
   const lienLogo = vFacultatif('logoLien');
-  const data = { nom:v('nom'), tel:v('tel'), email:v('email'), metier:v('metier'), offre:v('offreChoisie'), msg:(lienLogo ? 'Logo : ' + lienLogo + nl : '') + v('msg'), origine:'site-prismatik' };
+  const data = { nom:v('nom'), tel:v('tel'), email:v('email'), metier:v('metier'), offre:v('offreChoisie'), msg:(lienLogo ? 'Logo : ' + lienLogo + nl : '') + v('msg'), origine:'site-prismatik', delai_ms: Date.now() - posePage };
   if (!document.getElementById('logoJoint').hidden && window.__prismatik && window.__prismatik.logo) data.logo = window.__prismatik.logo;
   const old = btn.innerHTML; btn.disabled = true; btn.innerHTML = 'Envoi en cours…';
   data.verif = await jetonFrais();
